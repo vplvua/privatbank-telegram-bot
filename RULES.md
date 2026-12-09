@@ -34,7 +34,7 @@ This file is a compact, portable rule set for AI coding assistants working in th
 ## Storage Rules
 
 - Persistent state for v1 is abstracted behind `storage.Store`.
-- The current storage target is Upstash Redis; do not couple business logic directly to a specific storage vendor.
+- The current storage target is a JSON file on a Railway Volume (`STATE_FILE`); Upstash Redis is legacy. Do not couple business logic directly to a specific backend.
 - When changing storage internals, preserve the external storage contract and migration simplicity. The `last_processed_txns` JSON format is shared with the previous TS version.
 
 ## Security Rules
@@ -50,7 +50,7 @@ This file is a compact, portable rule set for AI coding assistants working in th
   - `docs/ADR-privatbank-telegram-bot.md`
   - `docs/privatbank-api-reference.md`
 - If implementation diverges from documented behavior, update docs or explicitly call out the mismatch.
-- Do not invent Railway/Upstash behavior from memory; check the official docs.
+- Do not invent Railway behavior from memory; check the official docs.
 
 ## Coding Rules
 

@@ -3,7 +3,7 @@
 ## Project Structure & Module Organization
 A Go module (`github.com/vplvua/privatbank-telegram-bot`) built into one binary that runs a single pass and exits; Railway Cron starts it every 5 minutes.
 - `cmd/bot/main.go` — config, wiring, deadline, exit code; `cmd/bot/run.go` — the pass orchestration.
-- `internal/privatbank` — bank client; `internal/telegram` — Bot API client and formatting; `internal/storage` — `Store` interface, Upstash REST implementation; `internal/config` — env.
+- `internal/privatbank` — bank client; `internal/telegram` — Bot API client and formatting; `internal/storage` — `Store` interface, file (Railway volume) and Upstash REST implementations; `internal/config` — env.
 - `Dockerfile` (multi-stage, distroless), `Makefile`, `.env.example`.
 - Product and architecture decisions live in `docs/` (`PRD`, `ADR`, API notes).
 
@@ -15,7 +15,7 @@ A Go module (`github.com/vplvua/privatbank-telegram-bot`) built into one binary 
 - Deduplicate transactions using the official composite key `REF + REFN`; keep keys for 48 hours.
 - Treat only real posted transactions as eligible notifications: `PR_PR == "r" && FL_REAL == "r"`.
 - Persist a key only after its notification was delivered (or is permanently undeliverable), so transient failures are retried.
-- Persistent state lives behind `storage.Store` and must remain swappable; the current target is Upstash Redis. The JSON format of `last_processed_txns` must stay readable by the previous TS version.
+- Persistent state lives behind `storage.Store` and must remain swappable; the current target is a JSON file on a Railway Volume (`STATE_FILE`); Upstash is legacy and used only to seed the file. Keep the JSON format identical to the old `last_processed_txns` Redis value.
 - Telegram messages distinguish incoming vs outgoing transactions and include amount, currency, counterparty, purpose, and timestamp; bank text is HTML-escaped.
 - Heartbeat/"bot alive" reporting is part of the documented product scope and must be preserved.
 - When implementation details are unclear, prefer the files in `docs/` as the source of truth.

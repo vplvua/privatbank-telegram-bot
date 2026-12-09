@@ -4,6 +4,7 @@
 
 # go
 /bin/
+/state/
 
 # misc
 .DS_Store

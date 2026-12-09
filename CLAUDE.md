@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Is
 
-A single-user Telegram bot that polls PrivatBank's business API every 5 minutes for new FOP (sole proprietor) account transactions and sends formatted notifications. It is a Go binary in a distroless Docker image, run as a **Railway Cron Service** (`*/5 * * * *`, UTC): each run does one pass and exits. State lives in Upstash Redis.
+A single-user Telegram bot that polls PrivatBank's business API every 5 minutes for new FOP (sole proprietor) account transactions and sends formatted notifications. It is a Go binary in a distroless Docker image, run as a **Railway Cron Service** (`*/5 * * * *`, UTC): each run does one pass and exits. State is a JSON file on a Railway Volume (`STATE_FILE`); Upstash Redis is kept only as a legacy backend and a one-time seed for the migration.
 
 ## Commands
 
@@ -23,12 +23,15 @@ Railway Cron (*/5, UTC) → container starts → one pass → exit code
   internal/config          env loading/validation
   internal/privatbank      PrivatBank API client (settings + interim with followId pagination)
   internal/telegram        Bot API client, message formatting, HTML escaping, DryRunSender
-  internal/storage         Store interface, Upstash REST implementation, DryRunStore
+  internal/storage         Store interface, File (volume) + Upstash REST implementations, Seeded, DryRunStore
 ```
 
 **Data flow:** check `/api/statements/settings` (`status=SUCCESS`, `phase=WRK`, `work_balance!=Y`, else skip with exit 0) → fetch the interim statement (whole current operating day, all pages) → keep `PR_PR=="r" && FL_REAL=="r"` → dedupe by `REF+REFN` against stored keys (kept 48h) → send new ones → heartbeat if ≥24h since the last one → save state.
 
-**Storage model:** Redis key `last_processed_txns`, a JSON string `{ processedKeys: [{key, addedAt}], checkedAt, lastHeartbeatAt?, notifiedSinceHeartbeat? }` with JS `toISOString()` timestamps. The format is shared with the old TS version; keep it backward compatible.
+**Storage model:** one JSON document `{ processedKeys: [{key, addedAt}], checkedAt, lastHeartbeatAt?, notifiedSinceHeartbeat? }` with JS `toISOString()` timestamps — the same format as the Redis key `last_processed_txns` of the old TS version. Backend selection (`cmd/bot/main.go` `newStore`):
+- `STATE_FILE` set → file store (atomic temp+fsync+rename). `Load` fails if the directory is missing (volume not mounted) or not writable, so the bot never silently cold-starts or re-sends.
+- `STATE_FILE` + `KV_REST_API_*` → file store seeded once from Upstash while the file does not exist yet (migration without cold start).
+- only `KV_REST_API_*` → Upstash (legacy).
 
 ## Key Design Decisions
 
@@ -47,7 +50,8 @@ Railway Cron (*/5, UTC) → container starts → one pass → exit code
 ```
 PRIVATBANK_TOKEN, PRIVATBANK_ACCOUNT — bank API credentials
 TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID — delivery target
-KV_REST_API_URL, KV_REST_API_TOKEN   — Upstash Redis REST
+STATE_FILE                           — state file path, e.g. /data/state.json on the Railway volume
+KV_REST_API_URL, KV_REST_API_TOKEN   — Upstash Redis REST (legacy backend / one-time seed; optional with STATE_FILE)
 DRY_RUN                              — optional; true = log messages, never write state
 ```
 
