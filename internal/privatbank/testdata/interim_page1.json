@@ -1,0 +1,58 @@
+{
+  "status": "SUCCESS",
+  "type": "transactions",
+  "exist_next_page": true,
+  "next_page_id": "620699370_online",
+  "transactions": [
+    {
+      "TRANTYPE": "C",
+      "SUM": "5000.00",
+      "SUM_E": "5000.00",
+      "CCY": "UAH",
+      "OSND": "Оплата за послуги згідно договору №123",
+      "AUT_CNTR_NAM": "ТОВ КЛІЄНТ",
+      "AUT_CNTR_ACC": "UA000000000000000000000000001",
+      "AUT_CNTR_MFO": "305299",
+      "AUT_MY_ACC": "UA000000000000000000000000000",
+      "DAT_KL": "02.04.2026",
+      "DAT_OD": "02.04.2026",
+      "TIM_P": "14:32",
+      "DATE_TIME_DAT_OD_TIM_P": "02.04.2026 14:32:00",
+      "ID": "557091731",
+      "TECHNICAL_TRANSACTION_ID": "557091731_online",
+      "REF": "DNCHK0108B1WKX",
+      "REFN": "1",
+      "NUM_DOC": "K0108B1WKX",
+      "PR_PR": "r",
+      "FL_REAL": "r"
+    },
+    {
+      "TRANTYPE": "D",
+      "SUM": "120.50",
+      "SUM_E": "120.50",
+      "CCY": "UAH",
+      "OSND": "Проводиться",
+      "AUT_CNTR_NAM": "ФОП ТЕСТ",
+      "DATE_TIME_DAT_OD_TIM_P": "02.04.2026 14:40:00",
+      "ID": "557091732",
+      "REF": "PENDING01",
+      "REFN": "1",
+      "PR_PR": "p",
+      "FL_REAL": "r"
+    },
+    {
+      "TRANTYPE": "D",
+      "SUM": "10.00",
+      "SUM_E": "10.00",
+      "CCY": "UAH",
+      "OSND": "Нереальна",
+      "AUT_CNTR_NAM": "БАНК",
+      "DATE_TIME_DAT_OD_TIM_P": "02.04.2026 14:41:00",
+      "ID": "557091733",
+      "REF": "UNREAL01",
+      "REFN": "1",
+      "PR_PR": "r",
+      "FL_REAL": "i"
+    }
+  ]
+}

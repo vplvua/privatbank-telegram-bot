@@ -1,0 +1,36 @@
+{
+  "status": "SUCCESS",
+  "type": "transactions",
+  "exist_next_page": false,
+  "next_page_id": null,
+  "transactions": [
+    {
+      "TRANTYPE": "D",
+      "SUM": "1234.50",
+      "SUM_E": "1234.50",
+      "CCY": "UAH",
+      "OSND": "Комісія <банку> & інше",
+      "AUT_CNTR_NAM": "АТ КБ \"ПРИВАТБАНК\"",
+      "DATE_TIME_DAT_OD_TIM_P": "02.04.2026 15:00:00",
+      "ID": "557091734",
+      "REF": "DNCHK0108B1WKX",
+      "REFN": "2",
+      "PR_PR": "r",
+      "FL_REAL": "r"
+    },
+    {
+      "TRANTYPE": "C",
+      "SUM": "50.00",
+      "SUM_E": "50.00",
+      "CCY": "UAH",
+      "OSND": "Сторновано",
+      "AUT_CNTR_NAM": "ТОВ СТОРНО",
+      "DATE_TIME_DAT_OD_TIM_P": "02.04.2026 15:05:00",
+      "ID": "557091735",
+      "REF": "STORNO01",
+      "REFN": "1",
+      "PR_PR": "t",
+      "FL_REAL": "r"
+    }
+  ]
+}
