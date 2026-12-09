@@ -10,30 +10,32 @@ This file is a compact, portable rule set for AI coding assistants working in th
 
 ## Architecture Rules
 
-- The app is a scheduled Next.js 16 App Router project deployed on Vercel.
-- The cron entrypoint is `app/api/cron/route.ts`.
-- Keep integration modules in `lib/`:
-  - `lib/privatbank.ts` for PrivatBank API access
-  - `lib/telegram.ts` for Telegram delivery
-  - `lib/storage.ts` for persistence
-  - `lib/types.ts` for shared contracts
-- Keep side effects in the cron route handler; `lib/*` modules should stay as focused clients/helpers.
+- The app is a Go binary run as a Railway Cron Service (`*/5 * * * *`, UTC); each run does one pass and exits.
+- The entrypoint is `cmd/bot/main.go`; the pass orchestration is `cmd/bot/run.go`.
+- Keep integration packages in `internal/`:
+  - `internal/privatbank` for PrivatBank API access
+  - `internal/telegram` for Telegram delivery and message formatting
+  - `internal/storage` for persistence (`Store` interface)
+  - `internal/config` for environment configuration
+- Keep side effects in `cmd/bot`; `internal/*` packages should stay as focused clients/helpers.
+- Standard library only unless there is a strong, discussed reason.
 
 ## Transaction Processing Rules
 
 - Poll PrivatBank on a fixed 5-minute schedule.
 - Prefer the interim statements flow as the primary transaction source unless project docs are updated.
 - On first run, initialize state from the current snapshot and do not notify historical transactions.
-- Deduplicate transactions using the official composite key `REF + REFN`.
-- Only notify for real posted transactions: `PR_PR === 'r' && FL_REAL === 'r'`.
-- Telegram messages should distinguish incoming vs outgoing transactions and include amount, currency, description/purpose, and transaction timestamp.
+- Deduplicate transactions using the official composite key `REF + REFN`; keep keys for 48 hours.
+- Store a key only after its notification was delivered, so transient Telegram failures are retried.
+- Only notify for real posted transactions: `PR_PR == "r" && FL_REAL == "r"`.
+- Telegram messages should distinguish incoming vs outgoing transactions and include amount, currency, description/purpose, and transaction timestamp. HTML-escape bank-provided text.
 - Preserve heartbeat/"bot alive" behavior if it already exists or is introduced from the documented scope.
 
 ## Storage Rules
 
-- Persistent state for v1 is abstracted behind `lib/storage.ts`.
+- Persistent state for v1 is abstracted behind `storage.Store`.
 - The current storage target is Upstash Redis; do not couple business logic directly to a specific storage vendor.
-- When changing storage internals, preserve the external storage contract and migration simplicity.
+- When changing storage internals, preserve the external storage contract and migration simplicity. The `last_processed_txns` JSON format is shared with the previous TS version.
 
 ## Security Rules
 
@@ -48,21 +50,19 @@ This file is a compact, portable rule set for AI coding assistants working in th
   - `docs/ADR-privatbank-telegram-bot.md`
   - `docs/privatbank-api-reference.md`
 - If implementation diverges from documented behavior, update docs or explicitly call out the mismatch.
-- Do not invent Next.js/Vercel behavior from memory when the local docs or installed version should be checked.
+- Do not invent Railway/Upstash behavior from memory; check the official docs.
 
 ## Coding Rules
 
-- Use TypeScript with `strict` mode and 2-space indentation.
-- Prefer named exports in `lib/`.
-- Use the `@/*` path alias instead of deep relative imports.
-- Keep filenames lowercase except for framework-mandated conventions like `route.ts`.
+- Standard Go style: `gofmt`, `go vet` clean.
+- HTTP calls use contexts and clients with timeouts; logs are JSON via `log/slog`.
 - Avoid unnecessary abstractions; this project is intentionally small.
 
 ## Verification Rules
 
-- Minimum verification for meaningful changes is `npx tsc --noEmit` or `npm run build`.
-- Run `npm run build` before opening a PR when changes affect runtime behavior.
-- For logic-heavy changes, add tests if a test framework is introduced; prioritize deduplication, formatting, and storage behavior.
+- Minimum verification for meaningful changes is `make lint test`.
+- Run `make docker-build` when the Dockerfile or build changes.
+- Prioritize tests for deduplication, formatting, delivery failures and storage format.
 
 ## Change Discipline
 

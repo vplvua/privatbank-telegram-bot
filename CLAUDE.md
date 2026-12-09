@@ -4,55 +4,57 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Is
 
-A single-user Telegram bot that polls PrivatBank's business API every 5 minutes for new FOP (sole proprietor) account transactions and sends formatted notifications. Deployed on Vercel as a cron-triggered serverless function with Upstash Redis for state persistence.
+A single-user Telegram bot that polls PrivatBank's business API every 5 minutes for new FOP (sole proprietor) account transactions and sends formatted notifications. It is a Go binary in a distroless Docker image, run as a **Railway Cron Service** (`*/5 * * * *`, UTC): each run does one pass and exits. State lives in Upstash Redis.
 
 ## Commands
 
-- `npm run dev` — local dev server
-- `npm run build` — production build (run before PRs to catch errors)
-- `npx tsc --noEmit` — standalone type check
-- No test framework yet; `npm run build` is the minimum verification
+- `make test` — `go test ./...`
+- `make lint` — `go vet ./...` + `gofmt -l` check
+- `make run` — one pass with env from `.env` (`make run ENV_FILE=.env.local`); set `DRY_RUN=true` to avoid sending and writing
+- `make docker-build` / `make docker-run`
+- Minimum verification before a PR: `make lint test`
 
 ## Architecture
 
-The entire app is one cron job with three integration modules:
-
 ```
-Vercel Cron (every 5 min)
-  → app/api/cron/route.ts     orchestrator: poll → dedupe → notify → persist
-    → lib/privatbank.ts        PrivatBank API client (REST, Bearer token auth)
-    → lib/telegram.ts          Telegram Bot API client (sendMessage)
-    → lib/storage.ts           Upstash Redis via @upstash/redis
-    → lib/types.ts             shared TypeScript interfaces
+Railway Cron (*/5, UTC) → container starts → one pass → exit code
+  cmd/bot/main.go          config, wiring, 2-min pass deadline, exit code (0 ok/skip, 1 error, 2 bad config)
+  cmd/bot/run.go           orchestration: ready? → interim → dedupe → notify → heartbeat → persist
+  internal/config          env loading/validation
+  internal/privatbank      PrivatBank API client (settings + interim with followId pagination)
+  internal/telegram        Bot API client, message formatting, HTML escaping, DryRunSender
+  internal/storage         Store interface, Upstash REST implementation, DryRunStore
 ```
 
-**Data flow:** cron fires → fetch interim transactions from PrivatBank → filter by `PR_PR === 'r' && FL_REAL === 'r'` → deduplicate using `REF + REFN` composite key against stored keys in Redis → send new transactions to Telegram → update stored keys.
+**Data flow:** check `/api/statements/settings` (`status=SUCCESS`, `phase=WRK`, `work_balance!=Y`, else skip with exit 0) → fetch the interim statement (whole current operating day, all pages) → keep `PR_PR=="r" && FL_REAL=="r"` → dedupe by `REF+REFN` against stored keys (kept 48h) → send new ones → heartbeat if ≥24h since the last one → save state.
 
-**Storage model:** single Redis key `last_processed_txns` holding `{ processedKeys: string[], checkedAt: string }`. The storage layer (`lib/storage.ts`) is intentionally isolated for future migration to SQLite/JSON on a VPS.
+**Storage model:** Redis key `last_processed_txns`, a JSON string `{ processedKeys: [{key, addedAt}], checkedAt, lastHeartbeatAt?, notifiedSinceHeartbeat? }` with JS `toISOString()` timestamps. The format is shared with the old TS version; keep it backward compatible.
 
 ## Key Design Decisions
 
-- **Sliding window polling:** requests transactions for the last 10 minutes despite 5-minute cron interval — the overlap prevents missed transactions when the API lags
-- **Deduplication key:** `REF + REFN` concatenation per PrivatBank's official recommendation
-- **No `@vercel/kv`:** deprecated; this project uses `@upstash/redis` directly
-- **Side-effect isolation:** `lib/` modules are pure clients; orchestration logic lives only in the route handler
-- Detailed PrivatBank API reference in `docs/privatbank-api-reference.md`; product/architecture decisions in `docs/PRD-*.md` and `docs/ADR-*.md`
+- **No sliding time window:** interim returns the whole current operating day; duplicates are prevented by the 48h key window, which survives the operating-day switch.
+- **Only delivered keys are stored.** A transient Telegram failure (network, 5xx, 429) stops sending for this pass, saves what was delivered and exits non-zero; the rest is retried next pass. A permanent 4xx is retried once as plain text, then the key is marked processed (logged) to avoid an endless loop.
+- **Cold start** (no state): store current keys, send nothing.
+- **Heartbeat** is rolling (≥24h since the last one), not clock-based; it reports notifications sent since the previous heartbeat.
+- **Standard library only.** No third-party Go modules without a strong reason.
+- Bank-provided text is HTML-escaped (`&`, `<`, `>`) before sending with `parse_mode=HTML`.
+- Secrets never appear in logs or errors (`*url.Error` is unwrapped because Telegram URLs contain the token).
+- Railway settings live in the dashboard, not in `railway.json` (Railway Config as Code is deprecated for new services). See README.
+- Docs: `docs/privatbank-api-reference.md`, `docs/PRD-*.md`, `docs/ADR-*.md` (ADR-008 covers the Go/Railway move).
 
 ## Environment Variables
 
-Required in `.env.local` (never committed):
-
 ```
 PRIVATBANK_TOKEN, PRIVATBANK_ACCOUNT — bank API credentials
-TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID — bot delivery target
-KV_REST_API_URL, KV_REST_API_TOKEN — Upstash Redis, auto-populated via Vercel Integration
-CRON_SECRET — optional, Vercel cron auth (add manually if needed)
+TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID — delivery target
+KV_REST_API_URL, KV_REST_API_TOKEN   — Upstash Redis REST
+DRY_RUN                              — optional; true = log messages, never write state
 ```
+
+Local secrets go in `.env` / `.env.local` (never committed); `.env.example` lists the names.
 
 ## Coding Conventions
 
-- TypeScript strict mode, 2-space indent
-- Named exports in `lib/` modules
-- `@/*` path alias instead of relative imports
-- Lowercase filenames for modules; Next.js conventions for routes
-- Commit style: `feat: ...`, `fix: ...`, `chore: ...` (short imperative subject)
+- `gofmt`, `go vet` clean; small packages under `internal/`, orchestration only in `cmd/bot`
+- Tests next to code (`*_test.go`), HTTP clients tested with `httptest.Server`, fixtures in `testdata/`
+- Commit style: `feat: ...`, `fix: ...`, `chore: ...`, `docs: ...` (short imperative subject)
