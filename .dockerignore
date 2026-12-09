@@ -1,0 +1,9 @@
+.git
+.env
+.env.*
+.vercel
+.next
+node_modules
+docs
+*.md
+bin
