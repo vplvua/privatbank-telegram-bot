@@ -39,7 +39,7 @@ func realMain() int {
 
 	d := deps{
 		Bank:   privatbank.New(cfg.PrivatBankToken, cfg.PrivatBankAccount),
-		Store:  storage.NewUpstash(cfg.KVRestAPIURL, cfg.KVRestAPIToken),
+		Store:  newStore(cfg, log),
 		Sender: telegram.New(cfg.TelegramBotToken, cfg.TelegramChatID),
 		Now:    time.Now,
 		Log:    log,
@@ -58,4 +58,20 @@ func realMain() int {
 	}
 	log.Info("pass finished", "duration_ms", time.Since(start).Milliseconds())
 	return 0
+}
+
+// newStore picks the state backend: a file when STATE_FILE is set (seeded
+// once from Upstash if its credentials are also present), else Upstash.
+func newStore(cfg config.Config, log *slog.Logger) storage.Store {
+	if cfg.StateFile == "" {
+		log.Info("state backend", "type", "upstash")
+		return storage.NewUpstash(cfg.KVRestAPIURL, cfg.KVRestAPIToken)
+	}
+	file := storage.NewFile(cfg.StateFile)
+	if !cfg.HasUpstash() {
+		log.Info("state backend", "type", "file", "path", cfg.StateFile)
+		return file
+	}
+	log.Info("state backend", "type", "file", "path", cfg.StateFile, "seed", "upstash")
+	return storage.Seeded{Primary: file, Seed: storage.NewUpstash(cfg.KVRestAPIURL, cfg.KVRestAPIToken), Log: log}
 }

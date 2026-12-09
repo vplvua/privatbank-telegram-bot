@@ -57,3 +57,38 @@ func TestLoadBadDryRun(t *testing.T) {
 		t.Fatal("want error for invalid DRY_RUN")
 	}
 }
+
+func TestLoadStateFileWithoutUpstash(t *testing.T) {
+	m := full()
+	delete(m, "KV_REST_API_URL")
+	delete(m, "KV_REST_API_TOKEN")
+	m["STATE_FILE"] = "/data/state.json"
+	cfg, err := Load(env(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.StateFile != "/data/state.json" || cfg.HasUpstash() {
+		t.Errorf("cfg = %+v", cfg)
+	}
+}
+
+func TestLoadStateFileWithSeed(t *testing.T) {
+	m := full()
+	m["STATE_FILE"] = "/data/state.json"
+	cfg, err := Load(env(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.HasUpstash() {
+		t.Error("want Upstash seed configured")
+	}
+}
+
+func TestLoadStateFileHalfUpstash(t *testing.T) {
+	m := full()
+	delete(m, "KV_REST_API_TOKEN")
+	m["STATE_FILE"] = "/data/state.json"
+	if _, err := Load(env(m)); err == nil {
+		t.Fatal("want error for half-configured Upstash")
+	}
+}
